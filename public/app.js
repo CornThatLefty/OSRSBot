@@ -873,10 +873,54 @@ $('#lo-apply-now').addEventListener('click', async () => {
   if (key) patch.localApiKey = key;
   if (await saveSettings(patch, $('#lo-msg'))) { loFormDirty = false; $('#lo-form').elements.namedItem('localApiKey').value = ''; act('/api/agent/new-session')(); }
 });
+// Local: model picker filled from the server's /v1/models (via Test connection).
+let loModels = [];
+function renderLocalList() {
+  const list = $('#lo-model-list');
+  list.replaceChildren();
+  const q = $('#lo-search').value.trim().toLowerCase();
+  const shown = loModels.filter(m => !q || m.id.toLowerCase().includes(q));
+  if (!shown.length) {
+    list.append(el('div', 'muted', loModels.length ? 'No models match that search.' : 'No models reported by the server.'));
+    return;
+  }
+  for (const m of shown.slice(0, 40)) {
+    const row = el('div', 'model-row');
+    const info = el('div', 'model-info');
+    info.append(el('div', 'model-name', m.id));
+    const bits = [];
+    if (m.contextLength) bits.push(`context ${m.contextLength.toLocaleString('en-US')}`);
+    if (m.tools === true) bits.push('tools ✓');
+    if (m.tools === false) bits.push('no tools');
+    if (m.status) bits.push(m.status);
+    info.append(el('div', 'model-meta', bits.length ? bits.join(' · ') : 'server reports nothing about this model'));
+    row.append(info);
+    row.addEventListener('click', () => {
+      $('#localModel').value = m.id;
+      loFormPatch();
+      if (m.contextLength) {
+        $('#localContextTokens').value = String(Math.min(m.contextLength, 2_000_000));
+        loFormPatch();
+        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'info', text: `Using ${m.id} · context set to ${m.contextLength.toLocaleString('en-US')} (save to keep)` });
+      } else {
+        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'info', text: `Using ${m.id} (save to keep)` });
+      }
+    });
+    list.append(row);
+  }
+}
+
+$('#lo-browse').addEventListener('click', () => {
+  const picker = $('#lo-picker');
+  picker.hidden = !picker.hidden;
+  if (!picker.hidden) { $('#lo-search').focus(); renderLocalList(); }
+});
+$('#lo-search').addEventListener('input', renderLocalList);
+
 $('#lo-test').addEventListener('click', async () => {
   const msg = $('#lo-msg');
   const f = $('#lo-form');
-  msg.textContent = 'Testing…';
+  msg.textContent = 'Testing… (an unloaded model may take a while to load)';
   try {
     const body = {
       baseUrl: f.elements.namedItem('localBaseUrl').value,
@@ -886,8 +930,21 @@ $('#lo-test').addEventListener('click', async () => {
     if (key) body.apiKey = key;
     const res = await api('/api/local/test', body);
     msg.textContent = res.ok ? `✓ ${res.detail}` : `✗ ${res.detail}`;
+    msg.className = res.ok ? 'ok-msg' : 'err-msg';
+    if (res.ok && Array.isArray(res.models) && res.models.length) {
+      loModels = res.models;
+      $('#lo-picker').hidden = false;
+      renderLocalList();
+      const match = res.match;
+      if (match && match.contextLength) {
+        $('#localContextTokens').value = String(Math.min(match.contextLength, 2_000_000));
+        loFormPatch();
+      }
+      if (match && match.tools === false) addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'error', text: `${match.id} reports no tool-calling support; the agent needs it.` });
+    }
   } catch (err) {
-    msg.textContent = err.message;
+    msg.textContent = `✗ ${err.message}`;
+    msg.className = 'err-msg';
   }
 });
 

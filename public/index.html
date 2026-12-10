@@ -151,6 +151,14 @@
           <p class="muted small-text">Only models that support tool calling are listed (the agent needs it). <b>+ fallback</b> adds a model to try when the main one is rate-limited or down.</p>
         </div>
 
+        <div id="lo-picker" class="picker" hidden>
+          <div class="picker-controls">
+            <input id="lo-search" placeholder="Search models…" autocomplete="off">
+          </div>
+          <div id="lo-model-list" class="model-list"></div>
+          <p class="muted small-text">From the server's <code>/v1/models</code> (shown after a successful Test). Click a model to use it. Context and tool support are what the server reports; a model marked <b>unloaded</b> loads on first request, which is slow.</p>
+        </div>
+
         <div class="fallbacks">
           <span class="label-sm">Fallbacks</span>
           <div id="or-fallbacks" class="chips"></div>
@@ -214,6 +222,7 @@
           <label>Reasoning effort <select name="effort" id="lo-effort"></select></label>
           <label>Max output tokens <input name="maxOutputTokens" type="number" min="1000" max="128000" step="1000"></label>
           <button class="primary" type="submit">Save</button>
+          <button type="button" id="lo-browse">Show server models</button>
           <button type="button" id="lo-test">Test connection</button>
           <button type="button" id="lo-apply-now" title="Save and start a new agent session with these settings now">Save &amp; apply now</button>
           <span id="lo-msg" class="muted small-text"></span>

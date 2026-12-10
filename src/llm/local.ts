@@ -235,39 +235,82 @@ export class LocalProvider implements Provider {
     }
 }
 
+export interface LocalModelInfo {
+    id: string;
+    /** Context window the server reports, if any. */
+    contextLength: number | null;
+    /** Whether the server reports tool-calling support. null = not reported. */
+    tools: boolean | null;
+    /** Load status if the server reports one (llama-swap: 'loaded' | 'unloaded'). */
+    status: string | null;
+}
+
+export interface LocalTestResult {
+    ok: boolean;
+    detail: string;
+    /** Models the server listed, with what it reports about each. */
+    models: LocalModelInfo[];
+    /** What the server reports about the configured model, if it was in the list. */
+    match: LocalModelInfo | null;
+}
+
 /**
  * Check that a base URL (and optional key) can serve chat completions: tries /models first (what
- * most servers expose), then falls back to a tiny non-streaming completion. Used by the dashboard's
- * Test button and the /api/local/test endpoint.
+ * most servers expose), then falls back to a tiny non-streaming completion. Reports what the server
+ * says about the configured model (context length, tool support, load status) so the dashboard can
+ * suggest a context window. Used by the dashboard's Test button and /api/local/test.
  */
-export async function testLocalServer(baseUrl: string, apiKey: string, model: string): Promise<{ ok: boolean; detail: string }> {
+export async function testLocalServer(baseUrl: string, apiKey: string, model: string): Promise<LocalTestResult> {
     const base = baseUrl.trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/[^\s/]+(:\d+)?(\/\S*)?$/.test(base)) return { ok: false, detail: 'Base URL must be http(s)://host[:port][/path]' };
+    if (!/^https?:\/\/[^\s/]+(:\d+)?(\/\S*)?$/.test(base)) return { ok: false, detail: 'Base URL must be http(s)://host[:port][/path]', models: [], match: null };
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`;
     try {
         const list = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(10_000) });
         if (list.ok) {
-            const body = await list.json().catch(() => null) as { data?: { id: string }[] } | null;
-            const ids = body?.data?.map(m => m.id);
-            if (ids?.length) {
-                const known = model.trim() && ids.includes(model.trim());
-                return { ok: true, detail: `Connected. Models served: ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? `, +${ids.length - 10} more` : ''}${known ? '' : ` (note: '${model}' is not in that list)`}` };
+            const body = await list.json().catch(() => null) as {
+                data?: {
+                    id: string;
+                    context_length?: number;
+                    context_window?: number;
+                    meta?: { n_ctx?: number };
+                    capabilities?: { function_calling?: boolean };
+                    supported_parameters?: string[];
+                    status?: { value?: string };
+                }[];
+            } | null;
+            const models: LocalModelInfo[] = (body?.data ?? []).map(m => {
+                const ctx = m.context_length ?? m.context_window ?? m.meta?.n_ctx ?? null;
+                const tools = m.capabilities?.function_calling ?? (Array.isArray(m.supported_parameters) ? m.supported_parameters.includes('tools') : null);
+                return { id: m.id, contextLength: typeof ctx === 'number' && ctx > 0 ? ctx : null, tools, status: m.status?.value ?? null };
+            });
+            if (models.length) {
+                const wanted = model.trim();
+                const match = models.find(m => m.id === wanted) ?? null;
+                const parts = [`Connected. ${models.length} model${models.length === 1 ? '' : 's'} served: ${models.slice(0, 6).map(m => m.id).join(', ')}${models.length > 6 ? `, +${models.length - 6} more` : ''}.`];
+                if (match) {
+                    if (match.contextLength) parts.push(`${match.id}: context ${match.contextLength.toLocaleString('en-US')} tokens.`);
+                    if (match.tools === false) parts.push(`Warning: ${match.id} reports no tool-calling support; the agent needs it.`);
+                    if (match.status === 'unloaded') parts.push(`${match.id} is unloaded: the first request will be slow while the server loads it.`);
+                } else if (wanted) {
+                    parts.push(`Note: '${wanted}' is not in that list.`);
+                }
+                return { ok: true, detail: parts.join(' '), models, match };
             }
-            return { ok: true, detail: 'Connected (/models responded).' };
+            return { ok: true, detail: 'Connected (/models responded, but listed no models).', models: [], match: null };
         }
         // No /models (or it needs auth we don't have): try a real completion.
         const res = await fetch(`${base}/chat/completions`, {
             method: 'POST',
             headers,
             body: JSON.stringify({ model: model.trim() || 'default', messages: [{ role: 'user', content: 'ping' }], max_tokens: 1, stream: false }),
-            signal: AbortSignal.timeout(30_000),
+            signal: AbortSignal.timeout(60_000),
         });
-        if (res.ok) return { ok: true, detail: 'Connected: the server answered a chat completion.' };
+        if (res.ok) return { ok: true, detail: 'Connected: the server answered a chat completion. It does not expose /models, so context length and tool support could not be checked.', models: [], match: null };
         const text = (await res.text()).slice(0, 300);
-        return { ok: false, detail: `HTTP ${res.status}: ${text || res.statusText}` };
+        return { ok: false, detail: `HTTP ${res.status}: ${text || res.statusText}`, models: [], match: null };
     } catch (error) {
-        return { ok: false, detail: `Could not reach ${base}: ${error instanceof Error ? error.message : error}` };
+        return { ok: false, detail: `Could not reach ${base}: ${error instanceof Error ? error.message : error}`, models: [], match: null };
     }
 }
 
