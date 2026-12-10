@@ -21,14 +21,29 @@
   <div class="pills">
     <span class="pill" id="pill-client" title="Game client">client</span>
     <span class="pill" id="pill-gateway" title="SDK connection to the gateway">gateway</span>
-    <span class="pill" id="pill-agent" title="Claude agent">agent</span>
-    <span class="pill" id="pill-spend" title="Estimated Claude API spend today">$0.00</span>
+    <span class="pill" id="pill-agent" title="Agent">agent</span>
+    <span class="pill" id="pill-spend" title="Estimated API spend today">$0.00</span>
   </div>
 </header>
 
 <main class="layout">
+  <nav class="rail" aria-label="Sections">
+    <a href="#card-live"><span class="ico">◉</span>Live view</a>
+    <a href="#card-activity"><span class="ico">≡</span>Activity</a>
+    <div class="rail-sep"></div>
+    <div class="rail-label">Monitor</div>
+    <a href="#card-progress"><span class="ico">↗</span>Progress</a>
+    <a href="#card-inventory"><span class="ico">▦</span>Inventory</a>
+    <a href="#card-bench"><span class="ico">⏱</span>Benchmark</a>
+    <div class="rail-sep"></div>
+    <div class="rail-label">Configure</div>
+    <a href="#model-card" id="rail-model"><span class="ico">⚙</span>AI model</a>
+    <a href="#card-goal"><span class="ico">◎</span>Goal &amp; notes</a>
+    <a href="#card-settings"><span class="ico">⚒</span>Settings</a>
+  </nav>
+
   <section class="col-main">
-    <div class="card">
+    <div class="card" id="card-live">
       <div class="card-head">
         <h2>Live view</h2>
         <div class="tabs" role="tablist">
@@ -63,7 +78,7 @@
       </div>
     </div>
 
-    <div class="card activity-card">
+    <div class="card activity-card" id="card-activity">
       <div class="card-head">
         <h2>Agent activity</h2>
         <div class="row gap">
@@ -74,7 +89,7 @@
       </div>
       <div id="current-tool" class="current-tool" hidden>
         <span class="spinner"></span><span id="current-tool-text"></span><span id="current-tool-time" class="muted"></span>
-        <button id="btn-interrupt" class="small">Interrupt</button>
+        <button id="btn-interrupt" class="small danger">Interrupt</button>
       </div>
       <div id="feed" class="feed"></div>
       <div id="live" class="live" hidden></div>
@@ -87,34 +102,150 @@
 
   <section class="col-side">
     <div class="card">
-      <h2>Control</h2>
+      <div class="card-head"><h2>Control</h2></div>
       <div class="control-row">
         <span class="label">Agent</span>
         <button id="btn-agent-start" class="primary">Start</button>
         <button id="btn-agent-pause">Pause</button>
         <button id="btn-agent-stop" class="danger">Stop</button>
-        <button id="btn-agent-session" title="End this session and start fresh from the notes">New session</button>
+        <button id="btn-agent-session" class="ghost small" title="End this session and start fresh from the notes">New session</button>
       </div>
       <div class="control-row">
         <span class="label">Client</span>
-        <button id="btn-client-start">Start</button>
-        <button id="btn-client-restart">Restart</button>
-        <button id="btn-client-stop">Stop</button>
+        <button id="btn-client-start" class="small">Start</button>
+        <button id="btn-client-restart" class="small">Restart</button>
+        <button id="btn-client-stop" class="small danger">Stop</button>
       </div>
-      <p id="agent-detail" class="muted small-text"></p>
+      <p id="agent-detail" class="muted small-text agent-detail"></p>
     </div>
 
     <div class="card" id="model-card">
       <div class="card-head">
         <h2>AI model</h2>
-        <div class="tabs" role="tablist">
-          <button class="tab provider-tab" data-provider="openrouter" role="tab">OpenRouter</button>
-          <button class="tab provider-tab" data-provider="anthropic" role="tab">Claude API</button>
-          <button class="tab provider-tab" data-provider="local" role="tab">Local</button>
+        <span class="pill" id="model-status-pill" title="Provider connection">–</span>
+      </div>
+      <div class="model-summary">
+        <div class="model-line">
+          <span class="model-name" id="model-summary-name">–</span>
+          <span class="muted" id="model-summary-provider"></span>
+        </div>
+        <div class="kv">
+          <span class="k">Model</span><span class="v" id="model-summary-id">–</span>
+          <span class="k">Context</span><span class="v" id="model-summary-context">–</span>
+          <span class="k">Effort</span><span class="v" id="model-summary-effort">–</span>
+        </div>
+        <div class="model-actions">
+          <button id="model-open" class="small">Change…</button>
         </div>
       </div>
+    </div>
 
-      <div id="or-panel">
+    <div class="card" id="card-progress">
+      <div class="card-head"><h2>Progress</h2></div>
+      <div class="stats">
+        <div class="stat"><span class="stat-v" id="st-level">–</span><span class="stat-k">Total level</span></div>
+        <div class="stat"><span class="stat-v" id="st-xp">–</span><span class="stat-k">Total XP</span></div>
+        <div class="stat"><span class="stat-v" id="st-xph">–</span><span class="stat-k">XP/h (10 min)</span></div>
+        <div class="stat"><span class="stat-v" id="st-xph60">–</span><span class="stat-k">XP/h (1 h)</span></div>
+        <div class="stat"><span class="stat-v" id="st-peak">–</span><span class="stat-k">Peak XP/min (15 s)</span></div>
+        <div class="stat"><span class="stat-v" id="st-rank">–</span><span class="stat-k" id="st-rank-k">Leaderboard rank</span></div>
+      </div>
+      <canvas id="xp-chart" width="420" height="110"></canvas>
+      <div id="skills" class="skills"></div>
+    </div>
+
+    <div class="card" id="card-inventory">
+      <div class="card-head"><h2>Inventory</h2></div>
+      <div id="inventory" class="inventory"></div>
+      <div id="equipment" class="equipment muted"></div>
+    </div>
+
+    <details class="side-card" id="card-bench">
+      <summary>Benchmark</summary>
+      <div class="side-body">
+        <div id="bench-active" class="bench-active" hidden></div>
+        <form id="bench-form" class="form">
+          <label>Label <input id="bench-label" placeholder="e.g. opus-high woodcutting"></label>
+          <label>Minutes <input id="bench-minutes" type="number" min="1" max="1440" value="15"></label>
+          <label class="wide">Goal for this run (blank = current goal)
+            <textarea id="bench-goal" rows="2" placeholder="e.g. Train Woodcutting as fast as possible."></textarea></label>
+          <button class="primary" type="submit">Start run</button>
+          <button type="button" id="bench-stop" class="danger">Stop run</button>
+        </form>
+        <p class="muted small-text">Scores the agent like <a href="https://github.com/MaxBittker/rs-bench" target="_blank" rel="noopener">rs-bench</a>: XP gained and peak XP/min over any 15-second window. The agent pauses when the run ends.</p>
+        <div class="table-wrap"><table id="runs"><thead><tr><th>Run</th><th>Model</th><th>XP</th><th>Lvls</th><th>Peak/min</th><th>XP/h</th><th>Cost</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </details>
+
+    <details class="side-card" id="card-goal">
+      <summary>Goal &amp; notes</summary>
+      <div class="side-body">
+        <form id="goal-form" class="form">
+          <label class="wide">Goal <textarea id="goal" rows="3"></textarea></label>
+          <button type="submit">Save goal</button>
+        </form>
+        <details>
+          <summary>Agent notes (its memory between sessions)</summary>
+          <form id="notes-form" class="form">
+            <textarea id="notes" rows="12" class="mono wide"></textarea>
+            <button type="submit">Save notes</button>
+          </form>
+        </details>
+      </div>
+    </details>
+
+    <details class="side-card" id="card-settings">
+      <summary>Settings</summary>
+      <div class="side-body">
+        <form id="settings-form" class="form">
+          <label>Bot name <input name="botName" maxlength="12" pattern="[A-Za-z0-9]{1,12}" placeholder="max 12 letters/digits"></label>
+          <label>Server <input name="server" placeholder="rs-sdk-demo.fly.dev or 192.168.1.20:8888"></label>
+          <label>Server type
+            <select name="serverMode">
+              <option value="auto">Auto (from the address)</option>
+              <option value="public">Public (HTTPS)</option>
+              <option value="lan">LAN or this machine (HTTP)</option>
+            </select></label>
+          <label class="wide">Gateway URL (optional) <input name="gatewayUrl" placeholder="blank = the server's own /gateway relay"></label>
+          <p id="server-effective" class="muted small-text wide"></p>
+          <label>Client mode
+            <select name="clientMode"><option value="lite">Lite (headless, cheap)</option><option value="browser">Browser (3D view)</option></select></label>
+          <label>Tool calls per session <input name="maxTurnsPerSession" type="number" min="5" max="200"></label>
+          <label>Max code run (s) <input name="maxCodeSeconds" type="number" min="10" max="1800"></label>
+          <label>Daily budget ($, 0 = none) <input name="dailyBudgetUsd" type="number" min="0" step="1"></label>
+          <label class="check"><input name="showChat" type="checkbox"> Let the agent read player chat</label>
+          <label class="check"><input name="autoStart" type="checkbox"> Start client and agent on boot</label>
+          <button class="primary" type="submit">Save settings</button>
+          <span id="settings-msg" class="muted"></span>
+        </form>
+        <p class="muted small-text">Changing bot name, server, client mode or chat restarts the game client. A new bot name creates a new account on first login; its password is in <code>data/credentials.json</code>.</p>
+        <p class="muted small-text">Self-hosted rs-sdk server on your network: enter its address with the game's web port (for example <code>192.168.1.20:8888</code>). Only that port has to be reachable; the gateway is reached through the server's <code>/gateway</code> relay, so it can stay bound to localhost there.</p>
+      </div>
+    </details>
+
+    <details class="side-card" id="client-log-details">
+      <summary>Game client log</summary>
+      <div class="side-body"><pre id="client-log" class="log"></pre></div>
+    </details>
+  </section>
+</main>
+
+<!-- ======================= AI MODEL MODAL ======================= -->
+<div class="modal-backdrop" id="model-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="AI model settings">
+    <div class="modal-head">
+      <h2>AI model</h2>
+      <div class="segmented" role="tablist">
+        <button class="provider-tab" data-provider="openrouter" role="tab">OpenRouter</button>
+        <button class="provider-tab" data-provider="anthropic" role="tab">Claude API</button>
+        <button class="provider-tab" data-provider="local" role="tab">Local</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="modal-close" id="model-modal-close" title="Close (Esc)">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div id="or-panel" hidden>
         <div id="or-account" class="or-account"></div>
         <div id="or-key-form" class="or-key-form" hidden>
           <input id="or-key-input" type="password" placeholder="sk-or-v1-…" autocomplete="off">
@@ -151,14 +282,6 @@
           <p class="muted small-text">Only models that support tool calling are listed (the agent needs it). <b>+ fallback</b> adds a model to try when the main one is rate-limited or down.</p>
         </div>
 
-        <div id="lo-picker" class="picker" hidden>
-          <div class="picker-controls">
-            <input id="lo-search" placeholder="Search models…" autocomplete="off">
-          </div>
-          <div id="lo-model-list" class="model-list"></div>
-          <p class="muted small-text">From the server's <code>/v1/models</code> (shown after a successful Test). Click a model to use it. Context and tool support are what the server reports; a model marked <b>unloaded</b> loads on first request, which is slow.</p>
-        </div>
-
         <div class="fallbacks">
           <span class="label-sm">Fallbacks</span>
           <div id="or-fallbacks" class="chips"></div>
@@ -181,11 +304,18 @@
               <option value="allow">Allow</option>
               <option value="deny">Deny (no logging/training)</option>
             </select></label>
-          <label>Max input price ($/M, 0 = any) <input name="maxPromptPrice" type="number" min="0" step="0.1"></label>
-          <label>Max output price ($/M, 0 = any) <input name="maxCompletionPrice" type="number" min="0" step="0.1"></label>
-          <button class="primary" type="submit">Save</button>
-          <button type="button" id="or-apply-now" title="Save and start a new agent session with these settings now">Save &amp; apply now</button>
-          <span id="or-msg" class="muted small-text"></span>
+          <details class="adv wide">
+            <summary>Price limits</summary>
+            <div class="form" style="margin-top:6px">
+              <label>Max input price ($/M, 0 = any) <input name="maxPromptPrice" type="number" min="0" step="0.1"></label>
+              <label>Max output price ($/M, 0 = any) <input name="maxCompletionPrice" type="number" min="0" step="0.1"></label>
+            </div>
+          </details>
+          <div class="form-actions wide">
+            <button class="primary" type="submit">Save</button>
+            <button type="button" id="or-apply-now" title="Save and start a new agent session with these settings now">Save &amp; apply now</button>
+            <span id="or-msg" class="muted small-text"></span>
+          </div>
         </form>
         <details id="or-endpoints-details">
           <summary>Providers serving this model</summary>
@@ -198,124 +328,78 @@
         <form id="an-form" class="form">
           <label>Model <select name="anthropicModel" id="an-model"></select></label>
           <label>Effort <select name="effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
-          <button class="primary" type="submit">Save</button>
-          <button type="button" id="an-apply-now">Save &amp; apply now</button>
-          <span id="an-msg" class="muted small-text"></span>
+          <div class="form-actions wide">
+            <button class="primary" type="submit">Save</button>
+            <button type="button" id="an-apply-now">Save &amp; apply now</button>
+            <span id="an-msg" class="muted small-text"></span>
+          </div>
         </form>
         <p class="muted small-text">Calls the Claude API directly with adaptive thinking, prompt caching, compaction and refusal fallbacks. Needs <code>ANTHROPIC_API_KEY</code> in <code>.env</code> (or <code>ant auth login</code> on the server).</p>
       </div>
 
       <div id="lo-panel" hidden>
         <form id="lo-form" class="form">
-          <label class="wide">Server URL
-            <input name="localBaseUrl" placeholder="http://localhost:8000/v1" autocomplete="off">
-          </label>
-          <label class="wide">API key (optional)
-            <input name="localApiKey" type="password" placeholder="leave empty if your server has no auth" autocomplete="off">
-          </label>
-          <label>Model name
-            <input name="localModel" placeholder="default" autocomplete="off">
-          </label>
-          <label>Context window (tokens)
-            <input name="localContextTokens" type="number" min="1000" max="2000000" step="1000">
-          </label>
-          <label>Reasoning effort <select name="effort" id="lo-effort"></select></label>
-          <label>Max output tokens <input name="maxOutputTokens" type="number" min="1000" max="128000" step="1000"></label>
-          <button class="primary" type="submit">Save</button>
-          <button type="button" id="lo-browse">Show server models</button>
-          <button type="button" id="lo-test">Test connection</button>
-          <button type="button" id="lo-apply-now" title="Save and start a new agent session with these settings now">Save &amp; apply now</button>
-          <span id="lo-msg" class="muted small-text"></span>
+          <div class="fsection">
+            <h3>Connection</h3>
+            <label class="wide">Server URL
+              <input name="localBaseUrl" placeholder="http://localhost:8000/v1" autocomplete="off">
+              <span class="hint">Base URL of your OpenAI-compatible server. Include <code>/v1</code> if your server serves it there.</span>
+            </label>
+            <label class="wide">API key (optional)
+              <input name="localApiKey" type="password" placeholder="leave empty if your server has no auth" autocomplete="off">
+              <span class="hint">Sent as <code>Authorization: Bearer</code>. <code>LOCAL_API_KEY</code> in <code>.env</code> works as a fallback.</span>
+            </label>
+          </div>
+          <div class="fsection">
+            <h3>Model</h3>
+            <label class="wide">Model name
+              <input name="localModel" placeholder="default" autocomplete="off">
+              <span class="hint">Exactly what the server expects (see the list below). Unsloth's server accepts any name, e.g. <code>default</code>.</span>
+            </label>
+            <label>Context window (tokens)
+              <input name="localContextTokens" type="number" min="1000" max="2000000" step="1000">
+              <span class="hint" id="lo-ctx-hint">Old tool output is trimmed before a request would overflow this.</span>
+            </label>
+            <label>Reasoning effort <select name="effort" id="lo-effort"></select></label>
+            <label>Max output tokens <input name="maxOutputTokens" type="number" min="1000" max="128000" step="1000"></label>
+          </div>
         </form>
-        <p class="muted small-text">Any OpenAI-compatible server: Unsloth, vLLM, llama.cpp server, Ollama (<code>/v1</code>), LM Studio… The URL is the base (with <code>/v1</code> if your server serves it there); the model name is what the server expects (Unsloth's server accepts any name, e.g. <code>default</code>). Set the context window to what your model was served with, so old tool output gets trimmed before a request would overflow. <code>LOCAL_BASE_URL</code>/<code>LOCAL_API_KEY</code> in <code>.env</code> work as fallbacks.</p>
+        <div class="lo-tools">
+          <div class="conn-strip">
+            <span id="lo-conn-pill" class="pill" title="Connection state">not tested</span>
+            <span id="lo-conn-text" class="muted"></span>
+            <div class="spacer"></div>
+            <button type="button" id="lo-test" class="small">Test connection</button>
+          </div>
+          <div class="lo-actions">
+            <button type="submit" form="lo-form" class="primary">Save</button>
+            <button type="button" id="lo-browse">Show server models</button>
+            <button type="button" id="lo-apply-now" title="Save and start a new agent session with these settings now">Save &amp; apply now</button>
+            <span id="lo-msg" class="muted small-text"></span>
+          </div>
+          <div id="lo-picker" class="picker" hidden>
+            <div class="picker-controls">
+              <input id="lo-search" placeholder="Search server models…" autocomplete="off">
+            </div>
+            <div id="lo-model-list" class="model-list"></div>
+            <p class="muted small-text">From the server's <code>/v1/models</code> (filled by Test connection). Click a model to use it. A model marked <b>unloaded</b> loads on first request, which is slow.</p>
+          </div>
+          <details class="adv">
+            <summary>Advanced</summary>
+            <p class="muted small-text" style="margin-top:4px">Any OpenAI-compatible server: Unsloth, vLLM, llama.cpp server, Ollama (<code>/v1</code>), LM Studio. <code>LOCAL_BASE_URL</code>/<code>LOCAL_API_KEY</code>/<code>LOCAL_MODEL</code> in <code>.env</code> are used when the fields above are empty.</p>
+          </details>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>Progress</h2>
-      <div class="stats">
-        <div class="stat"><span class="stat-v" id="st-level">–</span><span class="stat-k">Total level</span></div>
-        <div class="stat"><span class="stat-v" id="st-xp">–</span><span class="stat-k">Total XP</span></div>
-        <div class="stat"><span class="stat-v" id="st-xph">–</span><span class="stat-k">XP/h (10 min)</span></div>
-        <div class="stat"><span class="stat-v" id="st-xph60">–</span><span class="stat-k">XP/h (1 h)</span></div>
-        <div class="stat"><span class="stat-v" id="st-peak">–</span><span class="stat-k">Peak XP/min (15 s)</span></div>
-        <div class="stat"><span class="stat-v" id="st-rank">–</span><span class="stat-k" id="st-rank-k">Leaderboard rank</span></div>
-      </div>
-      <canvas id="xp-chart" width="420" height="110"></canvas>
-      <div id="skills" class="skills"></div>
+    <div class="modal-foot">
+      <span class="muted small-text" id="model-modal-note">Changes apply from the next agent session unless you use “Save &amp; apply now”.</span>
+      <div class="spacer"></div>
+      <button id="model-modal-cancel">Cancel</button>
+      <button class="primary" id="model-save-apply">Save &amp; apply now</button>
     </div>
-
-    <div class="card">
-      <h2>Inventory</h2>
-      <div id="inventory" class="inventory"></div>
-      <div id="equipment" class="equipment muted"></div>
-    </div>
-
-    <div class="card">
-      <h2>Benchmark</h2>
-      <div id="bench-active" class="bench-active" hidden></div>
-      <form id="bench-form" class="form">
-        <label>Label <input id="bench-label" placeholder="e.g. opus-high woodcutting"></label>
-        <label>Minutes <input id="bench-minutes" type="number" min="1" max="1440" value="15"></label>
-        <label class="wide">Goal for this run (blank = current goal)
-          <textarea id="bench-goal" rows="2" placeholder="e.g. Train Woodcutting as fast as possible."></textarea></label>
-        <button class="primary" type="submit">Start run</button>
-        <button type="button" id="bench-stop">Stop run</button>
-      </form>
-      <p class="muted small-text">Scores the agent like <a href="https://github.com/MaxBittker/rs-bench" target="_blank" rel="noopener">rs-bench</a>: XP gained and peak XP/min over any 15-second window. The agent pauses when the run ends.</p>
-      <div class="table-wrap"><table id="runs"><thead><tr><th>Run</th><th>Model</th><th>XP</th><th>Lvls</th><th>Peak/min</th><th>XP/h</th><th>Cost</th></tr></thead><tbody></tbody></table></div>
-    </div>
-
-    <div class="card">
-      <h2>Goal &amp; notes</h2>
-      <form id="goal-form" class="form">
-        <label class="wide">Goal <textarea id="goal" rows="3"></textarea></label>
-        <button type="submit">Save goal</button>
-      </form>
-      <details>
-        <summary>Agent notes (its memory between sessions)</summary>
-        <form id="notes-form" class="form">
-          <textarea id="notes" rows="12" class="mono wide"></textarea>
-          <button type="submit">Save notes</button>
-        </form>
-      </details>
-    </div>
-
-    <div class="card">
-      <h2>Settings</h2>
-      <form id="settings-form" class="form">
-        <label>Bot name <input name="botName" maxlength="12" pattern="[A-Za-z0-9]{1,12}" placeholder="max 12 letters/digits"></label>
-        <label>Server <input name="server" placeholder="rs-sdk-demo.fly.dev or 192.168.1.20:8888"></label>
-        <label>Server type
-          <select name="serverMode">
-            <option value="auto">Auto (from the address)</option>
-            <option value="public">Public (HTTPS)</option>
-            <option value="lan">LAN or this machine (HTTP)</option>
-          </select></label>
-        <label class="wide">Gateway URL (optional) <input name="gatewayUrl" placeholder="blank = the server's own /gateway relay"></label>
-        <p id="server-effective" class="muted small-text wide"></p>
-        <label>Client mode
-          <select name="clientMode"><option value="lite">Lite (headless, cheap)</option><option value="browser">Browser (3D view)</option></select></label>
-        <label>Tool calls per session <input name="maxTurnsPerSession" type="number" min="5" max="200"></label>
-        <label>Max code run (s) <input name="maxCodeSeconds" type="number" min="10" max="1800"></label>
-        <label>Daily budget ($, 0 = none) <input name="dailyBudgetUsd" type="number" min="0" step="1"></label>
-        <label class="check"><input name="showChat" type="checkbox"> Let the agent read player chat</label>
-        <label class="check"><input name="autoStart" type="checkbox"> Start client and agent on boot</label>
-        <button class="primary" type="submit">Save settings</button>
-        <span id="settings-msg" class="muted"></span>
-      </form>
-      <p class="muted small-text">Changing bot name, server, client mode or chat restarts the game client. A new bot name creates a new account on first login; its password is in <code>data/credentials.json</code>.</p>
-      <p class="muted small-text">Self-hosted rs-sdk server on your network: enter its address with the game's web port (for example <code>192.168.1.20:8888</code>). Only that port has to be reachable; the gateway is reached through the server's <code>/gateway</code> relay, so it can stay bound to localhost there.</p>
-    </div>
-
-    <div class="card">
-      <details id="client-log-details">
-        <summary>Game client log</summary>
-        <pre id="client-log" class="log"></pre>
-      </details>
-    </div>
-  </section>
-</main>
+  </div>
+</div>
 
 <script src="/app.js"></script>
 </body>

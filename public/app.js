@@ -119,6 +119,7 @@ function renderStatus(s) {
 
   fillSettingsOnce(settings);
   renderModelCard();
+  renderModelSummary();
   $('#server-effective').textContent = client.origin
     ? `Connecting to ${client.origin} as a ${client.serverKind === 'lan' ? 'LAN / self-hosted server (plain HTTP)' : 'public server (HTTPS)'}; gateway ${client.gatewayUrl}`
     : '';
@@ -624,6 +625,44 @@ function showKeyForm(show) {
   if (show) $('#or-key-input').focus();
 }
 
+// ---- AI model modal ----------------------------------------------------------------------------
+
+const modelModal = $('#model-modal');
+
+function openModelModal() {
+  modelModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModelModal() {
+  modelModal.hidden = true;
+  document.body.style.overflow = '';
+}
+
+$('#model-open').addEventListener('click', openModelModal);
+$('#model-modal-close').addEventListener('click', closeModelModal);
+$('#model-modal-cancel').addEventListener('click', closeModelModal);
+modelModal.addEventListener('click', e => { if (e.target === modelModal) closeModelModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modelModal.hidden) closeModelModal(); });
+
+/** Modal footer: save the active provider's form; optionally start a new session so it applies now. */
+async function saveModalForms(applyNow) {
+  const msg = $('#model-modal-note');
+  try {
+    const form = { openrouter: '#or-form', anthropic: '#an-form', local: '#lo-form' }[status.settings.provider];
+    await $(form).dispatchEvent(new Event('submit', { cancelable: true }));
+    if (applyNow) {
+      await api('/api/agent/new-session', {});
+      addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'agent', text: 'New session started with the updated model settings.' });
+    }
+    closeModelModal();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+}
+
+$('#model-save-apply').addEventListener('click', () => saveModalForms(true));
+
 async function connectOpenRouter() {
   try {
     const { url } = await api('/api/openrouter/connect', {});
@@ -726,6 +765,34 @@ function renderModelCard(force) {
 
   renderModelList();
   if ($('#or-endpoints-details').open) loadEndpoints();
+}
+
+/** Compact model summary shown in the side column card. */
+function renderModelSummary() {
+  if (!status) return;
+  const s = status.settings;
+  const llm = status.llm || {};
+  const providerName = { openrouter: 'OpenRouter', anthropic: 'Claude API', local: 'Local server' }[s.provider] || s.provider;
+  const m = currentOrModel();
+  let name = s.openrouterModel, ctx = '', effort = s.effort || 'high';
+  if (s.provider === 'openrouter') {
+    name = m ? m.name : s.openrouterModel;
+    ctx = m ? ctxText(m.contextLength) : '';
+  } else if (s.provider === 'anthropic') {
+    name = s.anthropicModel;
+    ctx = '';
+  } else {
+    name = s.localModel || 'default';
+    ctx = s.localContextTokens ? `${Math.round(s.localContextTokens / 1000)}k` : '';
+  }
+  $('#model-summary-name').textContent = name;
+  $('#model-summary-provider').textContent = providerName;
+  $('#model-summary-id').textContent = s.provider === 'openrouter' ? s.openrouterModel : (s.provider === 'local' ? name : name);
+  $('#model-summary-context').textContent = ctx || '–';
+  $('#model-summary-effort').textContent = effort;
+  const pill = $('#model-status-pill');
+  if (llm.unavailable) { pill.textContent = 'unavailable'; pill.className = 'pill bad'; }
+  else { pill.textContent = providerName; pill.className = 'pill'; }
 }
 
 function renderModelList() {
@@ -896,14 +963,14 @@ function renderLocalList() {
     info.append(el('div', 'model-meta', bits.length ? bits.join(' · ') : 'server reports nothing about this model'));
     row.append(info);
     row.addEventListener('click', () => {
-      $('#localModel').value = m.id;
+      $('#lo-form').elements.namedItem('localModel').value = m.id;
       loFormPatch();
       if (m.contextLength) {
-        $('#localContextTokens').value = String(Math.min(m.contextLength, 2_000_000));
+        $('#lo-form').elements.namedItem('localContextTokens').value = String(Math.min(m.contextLength, 2_000_000));
         loFormPatch();
-        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'info', text: `Using ${m.id} · context set to ${m.contextLength.toLocaleString('en-US')} (save to keep)` });
+        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'agent', text: `Using ${m.id} · context set to ${m.contextLength.toLocaleString('en-US')} (save to keep)` });
       } else {
-        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'info', text: `Using ${m.id} (save to keep)` });
+        addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'agent', text: `Using ${m.id} (save to keep)` });
       }
     });
     list.append(row);
@@ -917,10 +984,16 @@ $('#lo-browse').addEventListener('click', () => {
 });
 $('#lo-search').addEventListener('input', renderLocalList);
 
+function loConnState(state, text) {
+  const pill = $('#lo-conn-pill');
+  pill.textContent = state;
+  pill.className = 'pill ' + (state === 'connected' ? 'good' : state === 'failed' ? 'bad' : state === 'testing' ? 'warn' : '');
+  $('#lo-conn-text').textContent = text || '';
+}
+
 $('#lo-test').addEventListener('click', async () => {
-  const msg = $('#lo-msg');
   const f = $('#lo-form');
-  msg.textContent = 'Testing… (an unloaded model may take a while to load)';
+  loConnState('testing', 'Testing… (an unloaded model may take a while to load)');
   try {
     const body = {
       baseUrl: f.elements.namedItem('localBaseUrl').value,
@@ -929,22 +1002,20 @@ $('#lo-test').addEventListener('click', async () => {
     const key = f.elements.namedItem('localApiKey').value;
     if (key) body.apiKey = key;
     const res = await api('/api/local/test', body);
-    msg.textContent = res.ok ? `✓ ${res.detail}` : `✗ ${res.detail}`;
-    msg.className = res.ok ? 'ok-msg' : 'err-msg';
+    loConnState(res.ok ? 'connected' : 'failed', res.detail);
     if (res.ok && Array.isArray(res.models) && res.models.length) {
       loModels = res.models;
       $('#lo-picker').hidden = false;
       renderLocalList();
       const match = res.match;
       if (match && match.contextLength) {
-        $('#localContextTokens').value = String(Math.min(match.contextLength, 2_000_000));
+        f.elements.namedItem('localContextTokens').value = String(Math.min(match.contextLength, 2_000_000));
         loFormPatch();
       }
       if (match && match.tools === false) addEvent({ id: 'local-' + Date.now(), ts: Date.now(), kind: 'error', text: `${match.id} reports no tool-calling support; the agent needs it.` });
     }
   } catch (err) {
-    msg.textContent = `✗ ${err.message}`;
-    msg.className = 'err-msg';
+    loConnState('failed', err.message);
   }
 });
 
