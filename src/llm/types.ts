@@ -70,7 +70,7 @@ export interface ChatSession {
 }
 
 export interface Provider {
-    readonly id: 'anthropic' | 'openrouter';
+    readonly id: 'anthropic' | 'openrouter' | 'local';
     /** Short reason the provider can't run (no key), or null when it can. */
     unavailableReason(): string | null;
     startSession(options: SessionOptions): ChatSession;

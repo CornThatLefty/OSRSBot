@@ -15,6 +15,7 @@ import { botLink, gatewayUrl } from './bot';
 import { gameClient } from './client';
 import { activeModel, env, isLanServer, serverOrigin, settings, updateSettings, type Settings } from './config';
 import { ANTHROPIC_MODELS } from './llm/anthropic';
+import { localApiKey, localBaseUrl, testLocalServer } from './llm/local';
 import { endpoints, finishOAuth, keyInfo, keySource, models, modelsForKey, openrouterKey, saveKey, startOAuth, validateKey } from './openrouter';
 import { emit, recentEvents, subscribe } from './events';
 import { metrics } from './metrics';
@@ -177,6 +178,12 @@ const post: Record<string, Handler> = {
         emit('operator', trimmed ? 'OpenRouter API key saved' : 'OpenRouter API key removed');
         return json(await openrouterAccount());
     },
+    '/api/local/test': async req => {
+        const { baseUrl, apiKey, model } = await body<{ baseUrl?: string; apiKey?: string; model?: string }>(req);
+        if (typeof baseUrl !== 'string' || !baseUrl.trim()) return fail('baseUrl is required');
+        const result = await testLocalServer(baseUrl, typeof apiKey === 'string' ? apiKey : localApiKey(), typeof model === 'string' ? model : settings.localModel);
+        return json(result);
+    },
     '/api/openrouter/connect': req => json(startOAuth(`${originOf(req)}/`)),
     '/api/openrouter/exchange': async req => {
         const { code, state } = await body<{ code: string; state: string }>(req);
@@ -207,6 +214,7 @@ const get: Record<string, Handler> = {
     },
     '/api/openrouter/endpoints': async (_req, url) => json(await endpoints(url.searchParams.get('model') ?? '')),
     '/api/anthropic/models': () => json(ANTHROPIC_MODELS),
+    '/api/local/status': () => json({ baseUrl: localBaseUrl(), hasKey: !!localApiKey(), model: settings.localModel }),
 };
 
 function sse(req: Request): Response {

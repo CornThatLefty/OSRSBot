@@ -78,7 +78,8 @@ function renderStatus(s) {
   pill('#pill-spend', `$${m.spendToday.toFixed(2)}${budget} today`, settings.dailyBudgetUsd && m.spendToday >= settings.dailyBudgetUsd ? 'bad' : '');
 
   const llm = s.llm;
-  const using = `${llm.provider === 'openrouter' ? 'OpenRouter' : 'Claude API'} · ${llm.model}${llm.sessionModel && llm.sessionModel !== llm.model && agent.status === 'running' ? ` (this session: ${llm.sessionModel})` : ''}`;
+  const providerName = { openrouter: 'OpenRouter', anthropic: 'Claude API', local: 'Local' }[llm.provider] || llm.provider;
+  const using = `${providerName} · ${llm.model}${llm.sessionModel && llm.sessionModel !== llm.model && agent.status === 'running' ? ` (this session: ${llm.sessionModel})` : ''}`;
   $('#agent-detail').textContent = [using, llm.unavailable, agent.detail].filter(Boolean).join(' · ');
   $('#btn-agent-start').textContent = agent.status === 'paused' ? 'Resume' : 'Start';
 
@@ -665,13 +666,14 @@ function currentOrModel() {
 function renderModelCard(force) {
   if (!status) return;
   const s = status.settings;
-  const key = JSON.stringify([s.provider, s.openrouterModel, s.openrouterFallbacks, s.anthropicModel, s.effort, s.providerSort, s.dataCollection, s.maxPromptPrice, s.maxCompletionPrice, s.maxOutputTokens, !!orModels]);
+  const key = JSON.stringify([s.provider, s.openrouterModel, s.openrouterFallbacks, s.anthropicModel, s.localBaseUrl, s.localModel, s.localContextTokens, s.effort, s.providerSort, s.dataCollection, s.maxPromptPrice, s.maxCompletionPrice, s.maxOutputTokens, !!orModels]);
   if (!force && key === modelKeyLast) return;
   modelKeyLast = key;
 
   document.querySelectorAll('.provider-tab').forEach(t => t.classList.toggle('active', t.dataset.provider === s.provider));
   $('#or-panel').hidden = s.provider !== 'openrouter';
   $('#an-panel').hidden = s.provider !== 'anthropic';
+  $('#lo-panel').hidden = s.provider !== 'local';
 
   // OpenRouter: current model
   const m = currentOrModel();
@@ -702,6 +704,16 @@ function renderModelCard(force) {
   if (!orFormDirty) {
     const f = $('#or-form');
     for (const name of ['maxOutputTokens', 'providerSort', 'dataCollection', 'maxPromptPrice', 'maxCompletionPrice']) f.elements.namedItem(name).value = s[name];
+  }
+
+  // Local panel
+  if (!loFormDirty) {
+    const f = $('#lo-form');
+    f.elements.namedItem('localBaseUrl').value = s.localBaseUrl;
+    f.elements.namedItem('localModel').value = s.localModel;
+    f.elements.namedItem('localContextTokens').value = s.localContextTokens;
+    f.elements.namedItem('maxOutputTokens').value = s.maxOutputTokens;
+    $('#lo-effort').value = s.effort;
   }
 
   // Claude API panel
@@ -831,6 +843,53 @@ function anFormPatch() {
 }
 $('#an-form').addEventListener('submit', e => { e.preventDefault(); saveSettings(anFormPatch(), $('#an-msg')); });
 $('#an-apply-now').addEventListener('click', async () => { if (await saveSettings(anFormPatch(), $('#an-msg'))) act('/api/agent/new-session')(); });
+
+// ---- local provider -------------------------------------------------------------------------------
+
+let loFormDirty = false;
+$('#lo-form').addEventListener('input', () => { loFormDirty = true; });
+for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) $('#lo-effort').append(Object.assign(el('option', null, e), { value: e }));
+
+function loFormPatch() {
+  const f = $('#lo-form');
+  return {
+    localBaseUrl: f.elements.namedItem('localBaseUrl').value.trim(),
+    localModel: f.elements.namedItem('localModel').value.trim(),
+    localContextTokens: Number(f.elements.namedItem('localContextTokens').value) || 32000,
+    maxOutputTokens: Number(f.elements.namedItem('maxOutputTokens').value) || 16000,
+    effort: $('#lo-effort').value,
+  };
+}
+$('#lo-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const patch = loFormPatch();
+  const key = $('#lo-form').elements.namedItem('localApiKey').value;
+  if (key) patch.localApiKey = key;
+  if (await saveSettings(patch, $('#lo-msg'))) { loFormDirty = false; $('#lo-form').elements.namedItem('localApiKey').value = ''; }
+});
+$('#lo-apply-now').addEventListener('click', async () => {
+  const patch = loFormPatch();
+  const key = $('#lo-form').elements.namedItem('localApiKey').value;
+  if (key) patch.localApiKey = key;
+  if (await saveSettings(patch, $('#lo-msg'))) { loFormDirty = false; $('#lo-form').elements.namedItem('localApiKey').value = ''; act('/api/agent/new-session')(); }
+});
+$('#lo-test').addEventListener('click', async () => {
+  const msg = $('#lo-msg');
+  const f = $('#lo-form');
+  msg.textContent = 'Testing…';
+  try {
+    const body = {
+      baseUrl: f.elements.namedItem('localBaseUrl').value,
+      model: f.elements.namedItem('localModel').value,
+    };
+    const key = f.elements.namedItem('localApiKey').value;
+    if (key) body.apiKey = key;
+    const res = await api('/api/local/test', body);
+    msg.textContent = res.ok ? `✓ ${res.detail}` : `✗ ${res.detail}`;
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+});
 
 // ---- boot -----------------------------------------------------------------------------------
 

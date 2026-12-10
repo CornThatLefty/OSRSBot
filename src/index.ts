@@ -38,9 +38,9 @@ onSettingsChange(changed => {
         })();
     }
     if ('goal' in changed) emit('operator', 'Goal updated; it applies from the next session (use "New session" to apply now)');
-    const modelKeys = ['provider', 'openrouterModel', 'anthropicModel', 'openrouterFallbacks', 'effort'] as const;
+    const modelKeys = ['provider', 'openrouterModel', 'anthropicModel', 'openrouterFallbacks', 'localBaseUrl', 'localApiKey', 'localModel', 'localContextTokens', 'effort'] as const;
     if (modelKeys.some(k => k in changed)) {
-        const what = Object.entries(changed).filter(([k]) => (modelKeys as readonly string[]).includes(k)).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(',') || 'none' : v}`).join(', ');
+        const what = Object.entries(changed).filter(([k]) => (modelKeys as readonly string[]).includes(k)).map(([k, v]) => `${k}=${k === 'localApiKey' ? (v ? 'set' : 'removed') : Array.isArray(v) ? v.join(',') || 'none' : v}`).join(', ');
         emit('operator', `Model settings changed (${what}); they apply from the next session`);
     }
 });

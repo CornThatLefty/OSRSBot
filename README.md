@@ -23,6 +23,7 @@
 - **Routing:** prefer the cheapest, fastest or lowest-latency provider, or the best tool-calling ones (`:exacto`); cap prices per million tokens; deny providers that log or train on prompts.
 - See which providers serve the selected model, with their prices, uptime, latency and speed.
 - Or switch to the **Claude API** directly (adaptive thinking, prompt caching, compaction, refusal fallbacks).
+- Or run your **own model** through any OpenAI-compatible server (Unsloth, vLLM, llama.cpp, Ollama, LM Studio): point the **Local** provider at its URL, add an API key if it needs one, and test the connection from the dashboard.
 
 **Runs for days without running up a bill.** The agent works in sessions: each one starts fresh from the goal, its notes and the current game state, so context stays bounded. The exact cost OpenRouter reports for every request counts against a daily budget that pauses the agent when it's spent. The large system prompt (rs-sdk's guide and API reference) is prompt-cached where the model supports it, and models with small context windows get a slimmer prompt and trimmed old tool output. Rate limits, an exhausted free quota (waits until midnight UTC), missing credits and privacy-setting blocks are each handled with a clear message instead of a crash loop.<br clear="right">
 
@@ -51,7 +52,7 @@ rs-sdk's SDK can't reach the game server directly: a logged-in game client has t
 
 ## Quick start
 
-Needs [Bun](https://bun.sh) 1.3+, git, and an [OpenRouter account](https://openrouter.ai) (free) or a [Claude API key](https://console.anthropic.com/).
+Needs [Bun](https://bun.sh) 1.3+, git, and an [OpenRouter account](https://openrouter.ai) (free), a [Claude API key](https://console.anthropic.com/), or your own OpenAI-compatible model server.
 
 ```bash
 git clone https://github.com/CornThatLefty/OSRSBot.git && cd OSRSBot
@@ -151,7 +152,7 @@ Same as the Arch steps, with your distro's packages (on Debian/Ubuntu, `apt inst
 | Interrupt | Cancels the code that's running now; the agent sees it was interrupted and carries on. |
 | Message box | Sent to the agent as an `[Operator]` message after its current step. |
 | Benchmark → Start run | Snapshots the bot, optionally swaps in a run-specific goal, restarts the session, and scores the run when the timer ends. The agent pauses at the end. |
-| AI model | Provider (OpenRouter or Claude API), model, fallbacks, reasoning effort, output cap, provider routing and price caps, OpenRouter connection. |
+| AI model | Provider (OpenRouter, Claude API or a local OpenAI-compatible server), model, fallbacks, reasoning effort, output cap, provider routing and price caps, OpenRouter connection. |
 | Settings | Tool calls per session, max length of one code run, daily budget, client mode, chat visibility. Bot name, server, client mode and chat changes restart the client. |
 
 Model changes apply from the next session (**Save & apply now** starts one). Benchmark results are in `data/runs.json`, every event in `data/logs/<date>.jsonl`, and per-minute XP in `data/logs/xp-<date>.jsonl`.
@@ -179,7 +180,8 @@ src/
   client.ts    game client supervisor (lite runner / headless Chrome + screencast)
   agent.ts     session loop: kickoff, tool calls, error handling, budget
   llm/         providers behind one interface: openrouter.ts (streaming, routing,
-               cost, context trimming) and anthropic.ts (Claude API)
+               cost, context trimming), anthropic.ts (Claude API) and local.ts
+               (any OpenAI-compatible server: Unsloth, vLLM, llama.cpp, Ollama…)
   openrouter.ts  OpenRouter key, OAuth connect, model catalog, key limits, endpoints
   tools.ts     execute_code, get_world_state, search/read_knowledge, update_notes
   metrics.ts   XP rates, 15s peak, hiscores scrape, benchmark runs, API spend

@@ -18,7 +18,7 @@ mkdirSync(join(env.dataDir, 'logs'), { recursive: true });
 
 export type ClientMode = 'lite' | 'browser';
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-export type LlmProvider = 'openrouter' | 'anthropic';
+export type LlmProvider = 'openrouter' | 'anthropic' | 'local';
 export const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export interface Settings {
@@ -42,6 +42,14 @@ export interface Settings {
     openrouterModel: string;
     /** OpenRouter: models to try in order when the main one errors, is rate-limited or is down. */
     openrouterFallbacks: string[];
+    /** OpenAI-compatible base URL of a local server (provider 'local'), e.g. 'http://localhost:8000/v1'. Env fallback: LOCAL_BASE_URL. */
+    localBaseUrl: string;
+    /** API key for the local server, sent as a Bearer token. Empty for servers without auth. Env fallback: LOCAL_API_KEY. */
+    localApiKey: string;
+    /** Model name sent to the local server (provider 'local'). Many servers accept any name. */
+    localModel: string;
+    /** Assumed context window of the local model, used to trim old tool output before a request would overflow. */
+    localContextTokens: number;
     /** OpenRouter: how to pick between providers serving the model. '' = OpenRouter's default balancing; 'exacto' = best tool-calling quality. */
     providerSort: '' | 'price' | 'throughput' | 'latency' | 'exacto';
     /** OpenRouter: 'account' = your privacy settings; 'deny' = only providers that don't store or train on prompts. */
@@ -77,6 +85,10 @@ export const defaultSettings: Settings = {
     // OpenRouter's free router: picks a free, tool-capable model per request. Costs nothing.
     openrouterModel: 'openrouter/free',
     openrouterFallbacks: [],
+    localBaseUrl: process.env.LOCAL_BASE_URL || '',
+    localApiKey: process.env.LOCAL_API_KEY || '',
+    localModel: process.env.LOCAL_MODEL || 'default',
+    localContextTokens: 32_000,
     providerSort: '',
     dataCollection: 'account',
     maxPromptPrice: 0,
@@ -126,7 +138,7 @@ export function updateSettings(patch: Partial<Settings>): Settings {
     if (next.botName && !/^[a-zA-Z0-9]{1,12}$/.test(next.botName)) throw new Error('Bot name must be 1-12 letters or digits');
     if (!['lite', 'browser'].includes(next.clientMode)) throw new Error('clientMode must be lite or browser');
     if (!EFFORTS.includes(next.effort)) throw new Error('Unknown effort level');
-    if (!['openrouter', 'anthropic'].includes(next.provider)) throw new Error('provider must be openrouter or anthropic');
+    if (!['openrouter', 'anthropic', 'local'].includes(next.provider)) throw new Error('provider must be openrouter, anthropic or local');
     if (!['', 'price', 'throughput', 'latency', 'exacto'].includes(next.providerSort)) throw new Error('providerSort must be price, throughput, latency, exacto or empty');
     if (!['account', 'allow', 'deny'].includes(next.dataCollection)) throw new Error('dataCollection must be account, allow or deny');
     next.server = next.server.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, '');
@@ -138,6 +150,10 @@ export function updateSettings(patch: Partial<Settings>): Settings {
     if (!modelId.test(next.openrouterModel)) throw new Error('OpenRouter model must be a model id like openrouter/free');
     next.openrouterFallbacks = [...new Set(next.openrouterFallbacks.map(m => m.trim()).filter(Boolean))].slice(0, 3);
     if (!next.openrouterFallbacks.every(m => modelId.test(m))) throw new Error('Fallback models must be model ids');
+    next.localBaseUrl = next.localBaseUrl.trim().replace(/\/+$/, '');
+    if (next.localBaseUrl && !/^https?:\/\/[^\s/]+(:\d+)?(\/\S*)?$/.test(next.localBaseUrl)) throw new Error('Local base URL must be http(s)://host[:port][/path], e.g. http://localhost:8000/v1');
+    if (!modelId.test(next.localModel)) throw new Error('Local model must be a model name like default');
+    next.localContextTokens = Math.max(1_000, Math.min(2_000_000, Math.round(next.localContextTokens)));
     next.maxTurnsPerSession = Math.max(5, Math.min(200, Math.round(next.maxTurnsPerSession)));
     next.maxCodeSeconds = Math.max(10, Math.min(1800, Math.round(next.maxCodeSeconds)));
     next.maxOutputTokens = Math.max(1_000, Math.min(128_000, Math.round(next.maxOutputTokens)));
@@ -158,7 +174,9 @@ export function updateSettings(patch: Partial<Settings>): Settings {
 
 /** Model id the agent uses with the current provider. */
 export function activeModel(): string {
-    return settings.provider === 'openrouter' ? settings.openrouterModel : settings.anthropicModel;
+    if (settings.provider === 'openrouter') return settings.openrouterModel;
+    if (settings.provider === 'local') return settings.localModel;
+    return settings.anthropicModel;
 }
 
 /** This machine. rs-sdk's own tools treat these specially (direct gateway on :7780). */

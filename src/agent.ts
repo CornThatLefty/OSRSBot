@@ -17,6 +17,7 @@ import { gameClient } from './client';
 import { activeModel, env, settings } from './config';
 import { broadcast, emit } from './events';
 import { AnthropicProvider } from './llm/anthropic';
+import { LocalProvider } from './llm/local';
 import { OpenRouterProvider } from './llm/openrouter';
 import { LlmError, type ChatSession, type Provider, type SystemBlock, type ToolCall, type ToolResult, type TurnResult } from './llm/types';
 import { metrics } from './metrics';
@@ -24,9 +25,10 @@ import { TOOLS, readNotes, runTool } from './tools';
 
 export type AgentStatus = 'idle' | 'running' | 'paused' | 'waiting' | 'error';
 
-const providers: Record<'anthropic' | 'openrouter', Provider> = {
+const providers: Record<'anthropic' | 'openrouter' | 'local', Provider> = {
     anthropic: new AnthropicProvider(),
     openrouter: new OpenRouterProvider(),
+    local: new LocalProvider(),
 };
 
 const SYSTEM_INTRO = `You are an autonomous agent playing a RuneScape-style MMO (a 2004-era LostCity server run for bot research) through the rs-sdk TypeScript SDK. Nobody is watching turn by turn: you run for hours, in sessions. Each session starts with a fresh context containing your goal, your own notes from earlier sessions and the current game state.
